@@ -1,0 +1,28 @@
+# Dependencies
+node_modules/
+
+# Build & TypeScript output
+dist/
+build/
+*.tsbuildinfo
+
+# Logs & OS files
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+.DS_Store
+Thumbs.db
+
+# Environment & Editor
+.env
+.env.*
+.vscode/*
+!.vscode/extensions.json
+.idea/
+
+# Test & Local Sandbox Artifacts
+coverage/
+test-vault/
+tmp/
+.cache/
