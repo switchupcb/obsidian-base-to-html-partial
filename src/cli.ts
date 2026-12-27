@@ -57,7 +57,7 @@ async function main(): Promise<void> {
     const noteCount = Object.keys(index.byNote).length;
 
     console.log(
-      `Compiled ${partialCount} unique HTML partial(s) across ${noteCount} note(s) in ${elapsedMs}ms.`
+      `[obsidian-base-to-html-partial] Compiled ${partialCount} unique HTML partial(s) across ${noteCount} note(s) in ${elapsedMs}ms.`
     );
     printMemoryStats("Final Memory");
   } catch (err) {

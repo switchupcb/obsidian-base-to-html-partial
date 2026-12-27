@@ -1,13 +1,15 @@
 import {
   createEvaluationContext,
+  evaluateExpression,
   evaluateToPlain,
 } from "obsidian-bases-expression";
 import type { BaseFileSchema, BaseViewSchema, NoteRecord, VaultData } from "./vault.js";
+import path from "node:path";
 
 export interface EvaluatedRow {
   note: NoteRecord;
   cells: Record<string, unknown>;
-  coverImage?: string | null;
+  coverImage?: unknown;
 }
 
 export interface EvaluatedViewResult {
@@ -16,6 +18,10 @@ export interface EvaluatedViewResult {
   columns: string[];
   columnLabels: Record<string, string>;
   rows: EvaluatedRow[];
+  cardSize?: number;
+  imageFit?: string;
+  rowHeight?: string;
+  imageColumns?: Set<string>;
 }
 
 export function selectBaseView(
@@ -51,6 +57,10 @@ function extractNormalizedTags(frontmatter: Record<string, unknown>): string[] {
     .filter(Boolean);
 }
 
+function stripMdExt(p: string): string {
+  return p.endsWith(".md") ? p.slice(0, -3) : p;
+}
+
 function toFileContextShape(
   note: NoteRecord,
   hydratedProps: Record<string, unknown>,
@@ -68,16 +78,23 @@ function toFileContextShape(
     tags: extractNormalizedTags(note.frontmatter),
     properties: hydratedProps,
     ...(includeContent ? { content: note.content } : {}),
-    links: note.outgoingLinks.map((resolvedPath) => ({
-      path: resolvedPath,
-      resolvedPath,
-    })),
-    backlinks: note.backlinks.map((resolvedPath) => ({
-      path: resolvedPath,
-      resolvedPath,
-    })),
+    links: note.outgoingLinks.map((resolvedPath) => {
+      const normalized = stripMdExt(resolvedPath);
+      return {
+        path: normalized,
+        resolvedPath: normalized,
+      };
+    }),
+    backlinks: note.backlinks.map((resolvedPath) => {
+      const normalized = stripMdExt(resolvedPath);
+      return {
+        path: normalized,
+        resolvedPath: normalized,
+      };
+    }),
   };
 }
+
 
 const ISO_DATE_STRING_REGEX =
   /^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/;
@@ -149,7 +166,15 @@ function matchesFilterNode(
   if (!filterNode) return true;
 
   if (typeof filterNode === "string") {
-    return Boolean(evaluateToPlain(filterNode, context));
+    const res = evaluateToPlain(filterNode, context);
+    if (res && typeof res === "object" && "error" in res) {
+      const errMsg = String((res as { error: unknown }).error ?? "");
+      if (!errMsg.includes("on type Null")) {
+        console.warn(`[obsidian-base-to-html-partial] Filter error in "${filterNode}":`, errMsg);
+      }
+      return false;
+    }
+    return res === true;
   }
 
   if (Array.isArray(filterNode)) {
@@ -172,6 +197,7 @@ function matchesFilterNode(
 
   return true;
 }
+
 
 function resolveCellExpression(
   prop: string,
@@ -204,13 +230,16 @@ export function evaluateBaseView(
   const getHydratedProps = (n: NoteRecord) => {
     let cached = hydratedCache.get(n);
     if (!cached) {
-      cached = hydrateFrontmatterValues(n.frontmatter, linkHelperContext);
+      cached = hydrateFrontmatterValues(
+        { file: `[[${n.path}]]`, ...n.frontmatter },
+        linkHelperContext
+      );
       hydratedCache.set(n, cached);
     }
     return cached;
   };
 
-  // Only pass minimal `files` metadata if `files.` or `asFile` is explicitly used
+  // Pass `files` metadata when `files.`, `asFile`, or `link(` is used
   const schemaSerialized = JSON.stringify({
     filters: schema.filters,
     viewFilters: view.filters,
@@ -218,6 +247,7 @@ export function evaluateBaseView(
     order: view.order,
     image: view.image,
   });
+
   const needsVaultFilesArray =
     schemaSerialized.includes("files.") || schemaSerialized.includes("asFile");
 
@@ -303,8 +333,26 @@ export function evaluateBaseView(
     }
   }
 
+  const imageColumns = new Set<string>();
+  for (const col of columns) {
+    if (col.startsWith("formula.")) {
+      const expr = formulas[col.slice("formula.".length)]?.trim() ?? "";
+      if (expr.startsWith("image(")) {
+        imageColumns.add(col);
+      }
+    }
+  }
+
   // 5. Project cell values + optional card cover image (`view.image`)
   const imageExpr = typeof view.image === "string" ? view.image : null;
+  const unwrapCover = (raw: unknown): string | null => {
+    if (typeof raw === "string") return raw.trim() || null;
+    if (raw && typeof raw === "object") {
+      const o = raw as Record<string, unknown>;
+      return unwrapCover(o.src ?? o.path ?? o.url);
+    }
+    return null;
+  };
 
   const rows: EvaluatedRow[] = limited.map(({ note, context }) => {
     const cells: Record<string, unknown> = {};
@@ -312,17 +360,30 @@ export function evaluateBaseView(
       cells[col] = resolveCellExpression(col, formulas, context);
     }
     const coverImage = imageExpr
-      ? (resolveCellExpression(imageExpr, formulas, context) as string | null)
+      ? unwrapCover(resolveCellExpression(imageExpr, formulas, context))
       : null;
 
     return { note, cells, coverImage };
   });
 
-  return {
+    return {
     viewName: view.name ?? "Default",
     viewType: view.type ?? "table",
     columns,
     columnLabels,
     rows,
+    imageColumns,
+    ...(typeof view.cardSize === "number" && view.cardSize > 0
+      ? { cardSize: view.cardSize }
+      : {}),
+    ...(typeof view.imageFit === "string" && view.imageFit.trim()
+      ? { imageFit: view.imageFit.trim() }
+      : {}),
+    ...(typeof view.rowHeight === "string" && view.rowHeight.trim()
+      ? { rowHeight: view.rowHeight.trim() }
+      : {}),
   };
 }
+
+
+

@@ -25,7 +25,7 @@ export async function compileBaseToHTML(
   const config = loadAndResolveConfig(options);
   const vault = loadVault(config.rootNotesDir);
   console.log(
-    `Vault loaded: ${vault.notes.length} note(s), ${vault.basesByPath.size} .base file(s)`
+    `[obsidian-base-to-html-partial] Vault loaded: ${vault.notes.length} note(s), ${vault.basesByPath.size} .base file(s)`
   );
 
   // 2. Dual-View Resolution:
@@ -41,7 +41,7 @@ export async function compileBaseToHTML(
   const poolNotes = queryViewResult.rows.map((r) => r.note);
   const allowedNotePaths = new Set(poolNotes.map((n) => n.path));
   console.log(
-    `Query pool (${config.queryTarget.viewName}): ${poolNotes.length} note(s)`
+    `[obsidian-base-to-html-partial] Query pool (${config.queryTarget.viewName}): ${poolNotes.length} note(s)`
   );
 
   //    b) Target notes: the notes scanned for `.base` embeds
@@ -55,12 +55,12 @@ export async function compileBaseToHTML(
   );
   const targetNotes = scanViewResult.rows.map((r) => r.note);
   console.log(
-    `Scan targets (${config.scanTarget.viewName}): ${targetNotes.length} note(s)`
+    `[obsidian-base-to-html-partial] Scan targets (${config.scanTarget.viewName}): ${targetNotes.length} note(s)`
   );
 
   // 3. Extract embeds (`![[File.base#View]]` and ```base blocks) from Target notes
   const embeds = extractEmbedsFromNotes(targetNotes, vault);
-  console.log(`Embeds extracted: ${embeds.length}`);
+  console.log(`[obsidian-base-to-html-partial] Embeds extracted: ${embeds.length}`);
 
   // 4. Evaluate each embed against Pool notes, render HTML, and hash
   const newIndex: BasesIndex = {
